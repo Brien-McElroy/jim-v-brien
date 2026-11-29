@@ -162,6 +162,11 @@ jobs:
           path: site
 
       # ---------------- emails ----------------
+      # 29 Nov 2026: every email now goes to MAIL_TO, which holds Brien's
+      # address only. Jim was removed from all of them at Brien's request.
+      # send_summary.py still reads the variable MAIL_BOTH, so the name below
+      # stays - it is the secret feeding it that changed. To put Jim back,
+      # change these three to secrets.MAIL_BOTH again.
       # ONE email per completed matchweek, to both players. The table is
       # inside it, so there is no separate paste-ready email any more.
       - name: Email the Premier League matchweek
@@ -171,7 +176,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_BOTH: ${{ secrets.MAIL_BOTH }}
+          MAIL_BOTH: ${{ secrets.MAIL_TO }}
         run: python send_summary.py summary.txt "Premier League - Jim v Brien, Matchweek update"
 
       # Three days before a matchday locks, one reminder to both players
@@ -183,7 +188,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_BOTH: ${{ secrets.MAIL_BOTH }}
+          MAIL_BOTH: ${{ secrets.MAIL_TO }}
         run: python send_summary.py UEFA_reminder.txt "Champions League - picks close soon"
 
       - name: Email the Champions League summary
@@ -193,7 +198,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_BOTH: ${{ secrets.MAIL_BOTH }}
+          MAIL_BOTH: ${{ secrets.MAIL_TO }}
         run: python send_summary.py UEFA_email.txt "Champions League - Brien v Jim update"
 
       # Only ever written when the table has gone unread for three days.
