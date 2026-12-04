@@ -1,0 +1,135 @@
+# Christmas Tea reservations watch
+#
+# Watches ONE page - the Nollaig na mBan Women's Christmas Afternoon Tea at
+# Saints & Scholars, Snoqualmie, Sunday 3 Jan 2027 - and emails Brien when:
+#   - reservations open (a way to book appears, or "open soon" is replaced)
+#   - it sells out, is cancelled, or the date changes
+#   - the page cannot be read 3 days in a row
+# Each kind of email goes once only. After "open", "sold out" or "cancelled"
+# the job switches itself off. It also switches off after 3 Jan 2027.
+#
+# It only READS the page. It never books, clicks or fills anything in.
+#
+# This has nothing to do with the Premier League / Champions League job and
+# cannot affect it: it keeps its memory on its own branch (tea-watch-state),
+# never pushes to main, and only shares the email secrets.
+#
+# WHY SO MANY TIMES IN THE SCHEDULE: GitHub does not run scheduled jobs on
+# time. The Premier League job is set for 4 runs a day and in late Nov 2026
+# GitHub fired only one or two of them, hours late. So there is a slot every
+# hour from 10:45 AM to 10:45 PM Pacific. The FIRST run that fires on a given
+# day does that day's one check; every later run that day stops in seconds
+# without loading the page. (18:45 UTC = 10:45 AM Pacific in Dec/Jan.)
+#
+# Run it by hand from the Actions tab -> "Christmas Tea reservations watch"
+# -> Run workflow, and pick:
+#   dry-run    : read the page and print what the watch sees. No email, nothing saved.
+#   test-email : send one test email, to prove the email reaches you.
+#   check      : do a real check now (any time of day).
+name: Christmas Tea reservations watch
+
+on:
+  schedule:
+    - cron: "45 18-23 * * *"
+    - cron: "45 0-6 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to do
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - test-email
+          - check
+
+permissions:
+  contents: write
+  actions: write
+
+# Runs wait for each other, so two can never check at once.
+concurrency:
+  group: tea-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MODE: ${{ github.event_name == 'schedule' && 'schedule' || inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Load what the watch remembers
+        run: |
+          if git fetch -q origin tea-watch-state 2>/dev/null; then
+            git show FETCH_HEAD:state.json > /tmp/tea_state.json
+            echo "Loaded the saved state."
+          else
+            echo '{}' > /tmp/tea_state.json
+            echo "No saved state yet - this is the first run."
+          fi
+
+      - name: Check the page
+        id: decide
+        if: env.MODE != 'test-email'
+        run: python tea_watch/watch.py decide /tmp/tea_state.json "$MODE"
+
+      - name: Write a test email
+        id: test
+        if: env.MODE == 'test-email'
+        run: python tea_watch/watch.py test /tmp/tea_state.json
+
+      # TEA_MAIL_TO is the address for these alerts. If that secret has not
+      # been added, the email goes to MAIL_TO (the Premier League address).
+      - name: Send the email
+        if: steps.decide.outputs.alert == 'true' || steps.test.outputs.alert == 'true'
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.TEA_MAIL_TO || secrets.MAIL_TO }}
+        run: python send_email.py tea_watch/out_body.txt "$(cat tea_watch/out_subject.txt)"
+
+      # Only after the email really went. If sending failed, the state keeps
+      # it as "pending" and the next run sends it again.
+      - name: Record that the email went
+        id: sent
+        if: steps.decide.outputs.alert == 'true'
+        run: python tea_watch/watch.py sent /tmp/tea_state.json "${{ steps.decide.outputs.kind }}"
+
+      # Saved even if the email step failed, so the pending email is kept.
+      - name: Save what the watch remembers
+        if: always() && env.MODE != 'dry-run' && env.MODE != 'test-email'
+        run: |
+          git config user.name "tea-watch-bot"
+          git config user.email "tea-watch-bot@users.noreply.github.com"
+          rm -rf /tmp/st
+          if git fetch -q origin tea-watch-state 2>/dev/null; then
+            git worktree add -q -B tea-watch-state /tmp/st FETCH_HEAD
+          else
+            git worktree add -q --detach /tmp/st
+            git -C /tmp/st switch -q --orphan tea-watch-state
+          fi
+          cp /tmp/tea_state.json /tmp/st/state.json
+          cd /tmp/st
+          git add state.json
+          if git diff --cached --quiet; then
+            echo "Nothing new to save."
+          else
+            git commit -q -m "Tea watch $(date -u +%F)"
+            for i in 1 2 3; do git push -q origin tea-watch-state && break; sleep 10; done
+            echo "Saved."
+          fi
+
+      - name: Switch off
+        if: steps.decide.outputs.stop == 'true' || steps.sent.outputs.stop == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable "Christmas Tea reservations watch" --repo "$GITHUB_REPOSITORY"
