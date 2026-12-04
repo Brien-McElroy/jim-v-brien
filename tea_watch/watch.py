@@ -13,6 +13,7 @@ Usage (the workflow calls these):
   python tea_watch/watch.py decide  STATE_FILE MODE      # MODE: schedule | check | dry-run
   python tea_watch/watch.py sent    STATE_FILE KIND      # after an email really went
   python tea_watch/watch.py test    STATE_FILE           # writes a test email only
+  python tea_watch/watch.py heartbeat STATE_FILE         # daily "still watching" email
 
 Outputs (via $GITHUB_OUTPUT): alert=true/false, kind=..., stop=true/false
 Email text goes to tea_watch/out_subject.txt and tea_watch/out_body.txt.
@@ -63,9 +64,12 @@ class PageReader(HTMLParser):
         self._link = None
         self.forms = 0
         self.buttons = []
+        self.embeds = []         # src of iframes/scripts (booking widgets)
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag in ("iframe", "script", "embed") and a.get("src"):
+            self.embeds.append(a["src"].strip())
         if tag in self.SKIP:
             self.skip_depth += 1
             return
@@ -151,6 +155,9 @@ BOOKING_LINK = re.compile(
     r"book|reserv|ticket|rsvp|eventbrite|opentable|resy\.com|exploretock|tock\.com"
     r"|sevenrooms|yelp\.com/reservations|tables\.toasttab|toasttab\.com/.*(event|reserv|ticket)"
     r"|checkout|cart|purchase")
+BOOKING_WIDGET = re.compile(
+    r"exploretock|tock\.com|opentable|resy\.com|sevenrooms|eventbrite|tables\.toasttab"
+    r"|toasttab\.com/.*(event|reserv|ticket)|yelp\.com/reservations|tockify|ticketleap|ticketspice")
 SOLD_OUT = re.compile(r"sold out|fully (booked|reserved)|at capacity|no (more )?(seats|tables|spots|space) (left|available|remaining)")
 CANCEL = re.compile(r"\b(cancell?ed|postponed|called off)\b")
 CANCEL_NOT = re.compile(r"polic|refund|notice|hours|fee|charge|if you|cancell?ation")
@@ -171,6 +178,7 @@ def read_page(page_html):
         "forms": p.forms,
         "buttons": [b for b in p.buttons if b],
         "hrefs": norm(" ".join(h for h, _ in p.links)),
+        "embeds": sorted(set(p.embeds)),
     }
 
 
@@ -235,11 +243,14 @@ def analyse(pg, base):
     new_buttons = [b for b in pg["buttons"] if b not in set(base.get("buttons", []))
                    and BOOKING_LINK.search(norm(b))]
     soon_now = bool(SOON.search(text))
+    base_embeds = set(base.get("embeds", []))
+    widgets = [e for e in pg.get("embeds", []) if e not in base_embeds and BOOKING_WIDGET.search(e.lower())]
 
-    if booking_links or open_lines or new_buttons or (new_forms and not soon_now):
+    if booking_links or open_lines or new_buttons or widgets or (new_forms and not soon_now):
         det = open_lines[:]
         det += ["Booking link: %s  (%s)" % (h, t or "no text") for h, t in booking_links]
         det += ["New button: %s" % b for b in new_buttons]
+        det += ["Booking widget now built into the page: %s" % w for w in widgets]
         if new_forms:
             det.append("A new form has appeared on the page.")
         found.append(("open", det))
@@ -391,16 +402,21 @@ def decide(state_path, mode, page_html=None):
         base = {"lines": sorted(set(norm(l) for l in pg["lines"])),
                 "links": sorted(set(h for h, _ in pg["links"])),
                 "forms": pg["forms"], "buttons": pg["buttons"],
-                "soon": soon_now, "jan3": jan3_now,
+                "embeds": pg["embeds"], "soon": soon_now, "jan3": jan3_now,
                 "taken": now.isoformat(timespec="minutes")}
         if not soon_now:
             # If the notice is already gone at the first look, don't treat
             # today's page as "normal": compare with an empty baseline instead.
             print("First look and the 'open soon' notice is already gone - checking everything.")
-            base = {"lines": [], "links": [], "forms": 0, "buttons": [], "soon": True, "jan3": True,
+            base = {"lines": [], "links": [], "forms": 0, "buttons": [], "embeds": [], "soon": True, "jan3": True,
                     "taken": "empty"}
         else:
             print("First look: saved today's page as the normal state to compare against.")
+        if mode != "dry-run":
+            st["baseline"] = base
+
+    if "embeds" not in base:
+        base["embeds"] = [e for e in pg["embeds"] if not BOOKING_WIDGET.search(e.lower())]
         if mode != "dry-run":
             st["baseline"] = base
 
@@ -420,6 +436,10 @@ def decide(state_path, mode, page_html=None):
 
     st["last_checked"] = today
     st["last_ok"] = now.isoformat(timespec="minutes")
+    cbd = st.setdefault("checks_by_day", {})
+    cbd[today] = cbd.get(today, 0) + 1
+    for d in sorted(cbd)[:-4]:
+        del cbd[d]
     st["fail_days"] = []
     st.pop("last_error", None)
 
@@ -460,6 +480,55 @@ def mark_sent(state_path, kind):
     output(stop="true" if stop else "false")
 
 
+HEARTBEAT_AFTER = dt.time(8, 0)        # the daily "still watching" email, from 8 AM Pacific
+STALE = dt.timedelta(hours=3)          # no good check for this long = problem
+
+
+def heartbeat(state_path):
+    """Once a day, say the watch is alive. If this email stops coming, the
+    watch itself has stopped (GitHub not running it, or email broken), so
+    check the page by hand. Runs even if today's page check crashed."""
+    st = load(state_path)
+    now = now_pacific()
+    today = now.date().isoformat()
+    if st.get("done") or now.date() > EVENT_DAY:
+        output(beat="false"); return
+    if st.get("heartbeat_date") == today or now.time() < HEARTBEAT_AFTER:
+        output(beat="false"); return
+    last_ok = st.get("last_ok")
+    yday = (now.date() - dt.timedelta(days=1)).isoformat()
+    n_y = st.get("checks_by_day", {}).get(yday, 0)
+    n_t = st.get("checks_by_day", {}).get(today, 0)
+    age = now - dt.datetime.fromisoformat(last_ok) if last_ok else None
+    when = dt.datetime.fromisoformat(last_ok).strftime("%a %d %b, %I:%M %p") if last_ok else "never"
+    if age is None or age > STALE:
+        subject = "PROBLEM - Christmas Tea watch has not read the page since %s" % when
+        top = ["The watch is running but has NOT been able to read the page since %s." % when,
+               "Last error: %s" % st.get("last_error", "none recorded (the check may be crashing)"), "",
+               "Until this is fixed, please check the page yourself:"]
+    else:
+        subject = "Christmas Tea watch: still watching (reservations not open yet)"
+        top = ["Still watching. Reservations are not open yet; nothing has changed.",
+               "Last successful check: %s (Pacific)." % when,
+               "Checks yesterday: %d.  Checks so far today: %d." % (n_y, n_t), "",
+               "The page:"]
+    body = "\n".join([subject, ""] + top + ["  " + PAGE, "",
+        "IF THIS DAILY EMAIL STOPS ARRIVING, the watch itself has stopped (GitHub",
+        "not running it, or the email login broken). Check the page by hand and",
+        "call the pub if needed: tel:+14252929525  (425) 292-9525.", "",
+        "This email comes once a day, after 8 AM, until the watch finishes.", ""])
+    write_email(subject, body)
+    st["heartbeat_pending"] = today
+    save(state_path, st)
+    output(beat="true")
+
+
+def heartbeat_sent(state_path):
+    st = load(state_path)
+    st["heartbeat_date"] = st.pop("heartbeat_pending", now_pacific().date().isoformat())
+    save(state_path, st)
+
+
 def test_email():
     now = now_pacific()
     body = "\n".join([
@@ -485,6 +554,10 @@ if __name__ == "__main__":
         decide(sys.argv[2], sys.argv[3])
     elif cmd == "sent":
         mark_sent(sys.argv[2], sys.argv[3])
+    elif cmd == "heartbeat":
+        heartbeat(sys.argv[2])
+    elif cmd == "heartbeat-sent":
+        heartbeat_sent(sys.argv[2])
     elif cmd == "test":
         test_email()
     else:

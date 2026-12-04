@@ -5,6 +5,8 @@
 #   - reservations open (a way to book appears, or "open soon" is replaced)
 #   - it sells out, is cancelled, or the date changes
 #   - the page cannot be read 3 days in a row
+# Plus, as a fallback, one "still watching" email a day: if that stops
+# arriving, the watch itself has stopped.
 # Each kind of email goes once only. After "open", "sold out" or "cancelled"
 # the job switches itself off. It also switches off after 3 Jan 2027.
 #
@@ -102,6 +104,29 @@ jobs:
         id: sent
         if: steps.decide.outputs.alert == 'true'
         run: python tea_watch/watch.py sent /tmp/tea_state.json "${{ steps.decide.outputs.kind }}"
+
+      # THE FALLBACK: once a day (after 8 AM Pacific) a "still watching" email,
+      # or a "PROBLEM" email if the page has not been read for 3 hours. Runs
+      # even if the page check above crashed. If this daily email STOPS
+      # arriving, the watch itself has stopped - check the page by hand.
+      - name: Daily still-watching email
+        id: beat
+        if: always() && (env.MODE == 'schedule' || env.MODE == 'check')
+        run: |
+          rm -f tea_watch/out_subject.txt tea_watch/out_body.txt
+          python tea_watch/watch.py heartbeat /tmp/tea_state.json
+
+      - name: Send the daily email
+        if: always() && steps.beat.outputs.beat == 'true'
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.TEA_MAIL_TO || secrets.MAIL_TO }}
+        run: |
+          python send_email.py tea_watch/out_body.txt "$(cat tea_watch/out_subject.txt)"
+          python tea_watch/watch.py heartbeat-sent /tmp/tea_state.json
 
       # Saved even if the email step failed, so the pending email is kept.
       - name: Save what the watch remembers
