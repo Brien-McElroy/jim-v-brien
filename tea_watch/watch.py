@@ -174,12 +174,39 @@ def read_page(page_html):
     }
 
 
+THIS_EVENT = "/events/christmastea27"
+
+
+def is_elsewhere(href, count):
+    """Links that are about OTHER things on the site: other events (the
+    Previous / Next block) and the site menu, which repeats on every page.
+    Their wording must never trigger an alert about the tea."""
+    h = href.lower().replace("https://www.saintsandscholars.com", "").replace("http://www.saintsandscholars.com", "")
+    if h.startswith("/events/") and not h.startswith(THIS_EVENT):
+        return True
+    internal = h.startswith("/") or h.startswith("#")
+    return internal and count >= 2 and not h.startswith(THIS_EVENT)
+
+
 def analyse(pg, base):
     """Compare today's page with the baseline. Returns a list of (kind, detail lines)."""
     base_lines = set(base.get("lines", []))
     base_links = set(base.get("links", []))
-    new_lines = [l for l in pg["lines"] if norm(l) not in base_lines]
-    new_links = [(h, t) for h, t in pg["links"] if h not in base_links]
+    counts = {}
+    for h, _ in pg["links"]:
+        counts[h] = counts.get(h, 0) + 1
+    ignore_text = [norm(t) for h, t in pg["links"] if t and is_elsewhere(h, counts[h])]
+    def ignored(line):
+        n = norm(line)
+        return any(n in t for t in ignore_text)
+    new_lines = [l for l in pg["lines"] if norm(l) not in base_lines and not ignored(l)]
+    seen = set()
+    new_links = []
+    for h, t in pg["links"]:
+        if h in base_links or h in seen or is_elsewhere(h, counts[h]):
+            continue
+        seen.add(h)
+        new_links.append((h, t))
     new_text = norm(" \n ".join(new_lines))
     text = pg["text"]
 
