@@ -1,7 +1,7 @@
 """
 Christmas Tea reservations watch (Nollaig na mBan, Saints & Scholars, Sun 3 Jan 2027).
 
-Reads ONE page, once a day, and decides whether Brien needs an email.
+Reads ONE page, about every 15 minutes, and decides whether Brien needs an email.
 It only reads. It never books, clicks, follows links or fills anything in.
 Text on the page is treated as information only.
 
@@ -30,7 +30,7 @@ from html.parser import HTMLParser
 
 PAGE = "https://www.saintsandscholars.com/events/christmastea27"
 EVENT_DAY = dt.date(2027, 1, 3)          # stop for good after this day
-NOT_BEFORE = dt.time(10, 30)             # scheduled runs: don't check before 10:30 AM Pacific
+MIN_GAP = dt.timedelta(minutes=10)      # scheduled runs: at most one check per 10 minutes
 PACIFIC = dt.timezone(dt.timedelta(hours=-8))   # Dec-Jan is all standard time (PST)
 FINAL_KINDS = {"open", "sold_out", "cancelled"}  # after one of these, the job stops
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -265,7 +265,8 @@ def body_for(kind, det, pg, new_lines, new_links, when):
     out += ["", "Page: " + PAGE, "",
             "Event: Nollaig na mBan, Women's Christmas Afternoon Tea, Saints & Scholars,",
             "Snoqualmie. Sunday Jan 3, 2027, 12-4 PM. Reservation only.",
-            "Pub: (425) 292-9525, cheers@saintsandscholars.com (as listed on the page).", "",
+            "Call the pub: tel:+14252929525  (425) 292-9525",
+            "Email the pub: mailto:cheers@saintsandscholars.com", "",
             "This watch only reads the page. It has not booked anything."]
     if kind in FINAL_KINDS:
         out += ["", "The watch has now switched itself off."]
@@ -339,13 +340,12 @@ def decide(state_path, mode, page_html=None):
         output(**dict(output_default, stop="true"))
         return
 
-    if mode == "schedule":
-        if st.get("last_checked") == today:
-            print("Already checked today (%s). Nothing to do." % today)
-            output(**output_default)
-            return
-        if now.time() < NOT_BEFORE:
-            print("Too early (%s Pacific); the daily check runs from 10:30 AM." % now.strftime("%H:%M"))
+    if mode == "schedule" and st.get("last_ok"):
+        # Scheduled every 15 minutes. If GitHub fires two runs close together
+        # (it bunches them up after delays), skip the second one.
+        last = dt.datetime.fromisoformat(st["last_ok"])
+        if now - last < MIN_GAP:
+            print("Checked %d minutes ago. Nothing to do." % ((now - last).seconds // 60))
             output(**output_default)
             return
 
@@ -463,13 +463,19 @@ def mark_sent(state_path, kind):
 def test_email():
     now = now_pacific()
     body = "\n".join([
-        "Christmas Tea watch: test email", "",
-        "This is a one-off test from the GitHub job that watches:",
-        PAGE, "",
-        "If you got this, the real alert will reach you too.",
-        "Sent %s (Pacific)." % now.strftime("%a %d %b %Y, %I:%M %p"),
-        "Nothing has changed on the page; this is only a test.", ""])
-    write_email("Christmas Tea watch: test email", body)
+        "*** TEST ONLY - reservations are NOT open yet ***", "",
+        "This is what a real alert looks like. When reservations open, the",
+        "subject will be \"Christmas Tea: reservations are open\" and this part",
+        "will list what changed and any booking link found on the page.", "",
+        "Tap to check the links work:", "",
+        "  The tea page:  " + PAGE,
+        "  Call the pub:  tel:+14252929525   (425) 292-9525",
+        "  Email the pub: mailto:cheers@saintsandscholars.com", "",
+        "Event: Nollaig na mBan, Women's Christmas Afternoon Tea, Saints & Scholars,",
+        "Snoqualmie. Sunday Jan 3, 2027, 12-4 PM. Reservation only.", "",
+        "Sent %s (Pacific). The watch checks the page about every 15 minutes." % now.strftime("%a %d %b %Y, %I:%M %p"),
+        "This watch only reads the page. It never books anything.", ""])
+    write_email("TEST - Christmas Tea watch (reservations are not open yet)", body)
     output(alert="true", kind="test", stop="false")
 
 

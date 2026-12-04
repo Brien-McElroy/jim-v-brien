@@ -14,12 +14,12 @@
 # cannot affect it: it keeps its memory on its own branch (tea-watch-state),
 # never pushes to main, and only shares the email secrets.
 #
-# WHY SO MANY TIMES IN THE SCHEDULE: GitHub does not run scheduled jobs on
-# time. The Premier League job is set for 4 runs a day and in late Nov 2026
-# GitHub fired only one or two of them, hours late. So there is a slot every
-# hour from 10:45 AM to 10:45 PM Pacific. The FIRST run that fires on a given
-# day does that day's one check; every later run that day stops in seconds
-# without loading the page. (18:45 UTC = 10:45 AM Pacific in Dec/Jan.)
+# HOW OFTEN: every 15 minutes, day and night, because the tea is expected to
+# fill fast. GitHub does not run scheduled jobs on time and drops many of
+# them (in late Nov 2026 it fired the Premier League job's 4 daily slots only
+# once or twice a day, hours late), so in practice checks will be less often
+# than every 15 minutes. If two runs bunch up, the second skips. The page is
+# a small read each time.
 #
 # Run it by hand from the Actions tab -> "Christmas Tea reservations watch"
 # -> Run workflow, and pick:
@@ -30,8 +30,7 @@ name: Christmas Tea reservations watch
 
 on:
   schedule:
-    - cron: "45 18-23 * * *"
-    - cron: "45 0-6 * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
     inputs:
       mode:
