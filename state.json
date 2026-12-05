@@ -1,6 +1,23 @@
 {
  "baseline": {
   "buttons": [],
+  "embeds": [
+   "//assets.squarespace.com/@sqs/polyfiller/1.7.7/modern.js",
+   "//assets.squarespace.com/universal/scripts-compressed/cldr-resource-pack-b990034f3f04f793-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/commerce-0c1780f63f4cafb3-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/common-ae45a4e8a2be466d-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/common-vendors-ad2e96ffc06a3062-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/common-vendors-stable-2018f11bd7e3dd74-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/extract-css-moment-js-vendor-5b1fd9aed201e910-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/extract-css-runtime-c59c8919b3dfce88-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/performance-0569de4093c0303f-min.en-US.js",
+   "//assets.squarespace.com/universal/scripts-compressed/visitor-site-error-reporter-fa200be92a25958d-min.en-US.js",
+   "//use.typekit.net/ik/79NFU4SHRrr1NvjpIvgmZUQ0SKLV52mOZ9SrZaxwIVSfenqgfFHN4UJLFRbh52jhWDjXZAIhZAmcwcFyFQ4qFD9tZQjXZ2iKjsGMJyglSKu8jWZ8SkutdfuDjAoDJ6lzS1gGZWmDOWgkdkGHfHxpMsMMeMw6MKGHfHOpMsMMeMb6MKGHfHQpMsMMeMS6MKGHfH_pMsMMeMt6MKGHfH1pMsMMegI6MKGHf50rMsMgeMb6MKGHfFAFMyMgeM96MKGHf5crMsMgeMS6MKGHf57rMsMgeMt6MTMgvpY9u3j.js",
+   "https://definitions.sqspcdn.com/website-component-definition/static-assets/website.components.eventsItem/da0f4be5-0d94-4fe6-baab-db5c6b8f5578_179/website.components.eventsItem.visitor.js",
+   "https://definitions.sqspcdn.com/website-component-definition/static-assets/website.components.html/c0da6867-f0e9-43a8-9424-62e719060104_1087/website.components.html.visitor.js",
+   "https://definitions.sqspcdn.com/website-component-definition/static-assets/website.components.imageLayout/f061e849-9b76-414b-8072-9c594f514a68_331/website.components.imageLayout.visitor.js",
+   "https://static1.squarespace.com/static/vta/5c5a519771c10ba3470d8101/scripts/site-bundle.7959109a5c6d3e0af0063b79c461e552.js"
+  ],
   "forms": 0,
   "jan3": true,
   "lines": [
@@ -85,8 +102,12 @@
   "soon": true,
   "taken": "2026-12-04T13:14-08:00"
  },
+ "checks_by_day": {
+  "2026-12-04": 1
+ },
  "fail_days": [],
+ "heartbeat_date": "2026-12-04",
  "last_checked": "2026-12-04",
- "last_ok": "2026-12-04T13:14-08:00",
+ "last_ok": "2026-12-04T18:57-08:00",
  "sent": []
 }
