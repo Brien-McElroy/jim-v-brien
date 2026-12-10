@@ -5,6 +5,8 @@
 #   - reservations open (a way to book appears, or "open soon" is replaced)
 #   - it sells out, is cancelled, or the date changes
 #   - the page cannot be read 3 days in a row
+# It also reads the pub's daily Yuletide Calendar posts (linked from its
+# texts) and emails the first time one mentions the tea.
 # Plus, as a fallback, one "still watching" email a day: if that stops
 # arriving, the watch itself has stopped.
 # Each kind of email goes once only. After "open", "sold out" or "cancelled"
@@ -104,6 +106,31 @@ jobs:
         id: sent
         if: steps.decide.outputs.alert == 'true'
         run: python tea_watch/watch.py sent /tmp/tea_state.json "${{ steps.decide.outputs.kind }}"
+
+      # The pub's daily Yuletide Calendar posts (the ones its texts link to).
+      # The tea may be announced there first. Emails the first time a post
+      # mentions the tea, and again only if a post has booking news.
+      # A problem here never stops the event-page check or the daily email.
+      - name: Check the Yuletide calendar posts
+        id: feed
+        if: always() && env.MODE != 'test-email'
+        continue-on-error: true
+        run: |
+          rm -f tea_watch/out_subject.txt tea_watch/out_body.txt
+          python tea_watch/watch.py feed /tmp/tea_state.json "$MODE"
+
+      - name: Send the Yuletide email
+        if: always() && steps.feed.outputs.alert == 'true'
+        continue-on-error: true
+        env:
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.TEA_MAIL_TO || secrets.MAIL_TO }}
+        run: |
+          python send_email.py tea_watch/out_body.txt "$(cat tea_watch/out_subject.txt)"
+          python tea_watch/watch.py feed-sent /tmp/tea_state.json
 
       # THE FALLBACK: once a day (after 8 AM Pacific) a "still watching" email,
       # or a "PROBLEM" email if the page has not been read for 3 hours. Runs

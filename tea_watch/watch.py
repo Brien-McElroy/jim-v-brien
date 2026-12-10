@@ -529,6 +529,141 @@ def heartbeat_sent(state_path):
     save(state_path, st)
 
 
+# --------------------------------------------------------------------------
+# The pub's daily "Yuletide Calendar" posts (the ones the daily texts link to)
+# --------------------------------------------------------------------------
+# The texts from the pub link to posts in a blog section of its own site.
+# That section has an RSS feed with each post's full text. The tea may be
+# announced there before the event page changes, so each run also reads the
+# feed and looks for the tea in any post it has not seen before.
+
+FEED = "https://www.saintsandscholars.com/yuletide26?format=rss"
+TEA = re.compile(r"nollaig|women'?s christmas|christmas tea|afternoon tea|christmastea27|tea on (sun|jan)")
+BOOKING_SIGNAL = re.compile(OPEN_WORDS.pattern + r"|" + SOLD_OUT.pattern + r"|" + BOOKING_WIDGET.pattern)
+
+
+def read_feed(xml_text):
+    """Return [(title, link, date, text_lines, hrefs)] from the RSS feed."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text)
+    out = []
+    for it in root.iter("item"):
+        title = (it.findtext("title") or "").strip()
+        link = (it.findtext("link") or "").strip()
+        date = (it.findtext("pubDate") or "").strip()
+        body = it.findtext("{http://purl.org/rss/1.0/modules/content/}encoded") or it.findtext("description") or ""
+        p = PageReader()
+        p.feed(body)
+        out.append((title, link, date, p.lines(), [h for h, _ in p.links] + p.embeds))
+    return out
+
+
+def tea_lines(lines, hrefs):
+    """Lines of a post that are about the tea, plus a line before and after."""
+    hits = []
+    for i, l in enumerate(lines):
+        if TEA.search(norm(l)):
+            for j in range(max(0, i - 1), min(len(lines), i + 2)):
+                if lines[j] not in hits:
+                    hits.append(lines[j])
+    for h in hrefs:
+        if "christmastea27" in h.lower() or BOOKING_WIDGET.search(h.lower()):
+            hits.append("Link in the post: " + h)
+    return hits
+
+
+def feed_check(state_path, mode, feed_xml=None):
+    st = load(state_path)
+    st.setdefault("sent", [])
+    now = now_pacific()
+    off = dict(alert="false", kind="none")
+    if st.get("done") or now.date() > EVENT_DAY:
+        output(**off); return
+    if st.get("pending_feed") and mode != "dry-run":
+        pf = st["pending_feed"]
+        print("Resending the Yuletide email that did not go out last time.")
+        write_email(pf["subject"], pf["body"])
+        output(alert="true", kind=pf["kind"]); return
+    if feed_xml is None:
+        feed_xml, err = fetch(FEED, tries=2)
+        if feed_xml is None:
+            print("Could not read the Yuletide feed (%s). The event page check is unaffected." % err)
+            output(**off); return
+    try:
+        items = read_feed(feed_xml)
+    except Exception as e:
+        print("Could not understand the Yuletide feed (%s). The event page check is unaffected." % e)
+        output(**off); return
+    print("Yuletide feed: %d posts." % len(items))
+    seen = st.get("feed_seen")
+    first_look = seen is None
+    seen = set(seen or [])
+    new = [it for it in items if it[1] and it[1] not in seen]
+    found = []
+    for title, link, date, lines, hrefs in new:
+        hits = tea_lines(lines, hrefs)
+        print("  %s %s | tea mentioned: %s" % ("NEW " if not first_look else "", title, bool(hits)))
+        if hits:
+            found.append((title, link, date, hits))
+    if mode == "dry-run":
+        output(**off); return
+    if first_look:
+        # Posts already up before the watch started: remember them, don't email.
+        st["feed_seen"] = sorted(seen | set(it[1] for it in items if it[1]))
+        print("First look at the feed: %d existing posts remembered." % len(st["feed_seen"]))
+        save(state_path, st); output(**off); return
+
+    # Posts without the tea: mark seen now. Posts with it: mark seen after the email goes.
+    hit_links = set(f[1] for f in found)
+    st["feed_seen"] = sorted(seen | set(it[1] for it in new if it[1] not in hit_links))
+
+    # First mention of the tea: always email. After that, only when a post
+    # also has a booking signal (open now, book, tickets, sold out, booking link),
+    # so a tea listed every day in "upcoming events" doesn't email daily.
+    to_send = []
+    for f in found:
+        signal = any(BOOKING_SIGNAL.search(norm(h)) for h in f[3])
+        if "yuletide" not in st["sent"] and "yuletide" not in [k for k, _ in to_send]:
+            to_send.append(("yuletide", f))
+        elif signal and "yuletide_booking" not in st["sent"]:
+            to_send.append(("yuletide_booking", f))
+    if not to_send:
+        st["feed_seen"] = sorted(set(st["feed_seen"]) | hit_links)
+        save(state_path, st); output(**off); return
+
+    kind = to_send[-1][0] if any(k == "yuletide_booking" for k, _ in to_send) else to_send[0][0]
+    subject = ("Christmas Tea: booking news in the pub's Yuletide calendar" if kind == "yuletide_booking"
+               else "Christmas Tea: mentioned in the pub's Yuletide calendar")
+    body = [subject, "", "Checked: %s (Pacific)" % now.strftime("%a %d %b %Y, %I:%M %p"), ""]
+    for k, (title, link, date, hits) in to_send:
+        body += ["%s  (posted %s)" % (title, date), "What it says about the tea:"]
+        body += ["  - " + h for h in hits[:15]]
+        body += ["Read the post: " + link.split("?")[0], ""]
+    body += ["The tea's own page: " + PAGE,
+             "Call the pub: tel:+14252929525  (425) 292-9525", "",
+             "This watch only reads the pub's website. It has not booked anything.",
+             "The event-page watch keeps running; this does not switch it off.", ""]
+    body = "\n".join(body)
+    write_email(subject, body)
+    st["pending_feed"] = {"kind": kind, "subject": subject, "body": body,
+                          "kinds": sorted(set(k for k, _ in to_send)), "links": sorted(hit_links)}
+    save(state_path, st)
+    print("Email to send: " + subject)
+    output(alert="true", kind=kind)
+
+
+def feed_sent(state_path):
+    st = load(state_path)
+    pf = st.pop("pending_feed", None) or {}
+    st.setdefault("sent", [])
+    for k in pf.get("kinds", []):
+        if k not in st["sent"]:
+            st["sent"].append(k)
+    st["feed_seen"] = sorted(set(st.get("feed_seen", [])) | set(pf.get("links", [])))
+    save(state_path, st)
+    print("Recorded: Yuletide email sent.")
+
+
 def test_email():
     now = now_pacific()
     body = "\n".join([
@@ -554,6 +689,10 @@ if __name__ == "__main__":
         decide(sys.argv[2], sys.argv[3])
     elif cmd == "sent":
         mark_sent(sys.argv[2], sys.argv[3])
+    elif cmd == "feed":
+        feed_check(sys.argv[2], sys.argv[3])
+    elif cmd == "feed-sent":
+        feed_sent(sys.argv[2])
     elif cmd == "heartbeat":
         heartbeat(sys.argv[2])
     elif cmd == "heartbeat-sent":
