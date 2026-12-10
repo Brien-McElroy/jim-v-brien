@@ -538,7 +538,8 @@ def heartbeat_sent(state_path):
 # feed and looks for the tea in any post it has not seen before.
 
 FEED = "https://www.saintsandscholars.com/yuletide26?format=rss"
-TEA = re.compile(r"nollaig|women'?s christmas|christmas tea|afternoon tea|christmastea27|tea on (sun|jan)")
+# Not bare "nollaig": in Dec 2026 the calendar's story has a GNOME called Nollaig.
+TEA = re.compile(r"nollaig na m\W?ban|women'?s christmas|christmas tea|afternoon tea|christmastea27|tea on (sun|jan)")
 BOOKING_SIGNAL = re.compile(OPEN_WORDS.pattern + r"|" + SOLD_OUT.pattern + r"|" + BOOKING_WIDGET.pattern)
 
 
