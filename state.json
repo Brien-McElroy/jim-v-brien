@@ -103,10 +103,10 @@
   "taken": "2026-12-04T13:14-08:00"
  },
  "checks_by_day": {
-  "2026-12-06": 4,
   "2026-12-07": 2,
   "2026-12-08": 2,
-  "2026-12-09": 3
+  "2026-12-09": 3,
+  "2026-12-10": 1
  },
  "fail_days": [],
  "feed_seen": [
@@ -118,10 +118,11 @@
   "https://www.saintsandscholars.com/yuletide26/day6-mpkt8",
   "https://www.saintsandscholars.com/yuletide26/day7-rkcm2",
   "https://www.saintsandscholars.com/yuletide26/day8-dzch2",
+  "https://www.saintsandscholars.com/yuletide26/day9-mxmwp",
   "https://www.saintsandscholars.com/yuletide26/day9-pjbet"
  ],
- "heartbeat_date": "2026-12-09",
- "last_checked": "2026-12-09",
- "last_ok": "2026-12-09T21:41-08:00",
+ "heartbeat_date": "2026-12-10",
+ "last_checked": "2026-12-10",
+ "last_ok": "2026-12-10T13:21-08:00",
  "sent": []
 }
