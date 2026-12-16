@@ -106,7 +106,7 @@
   "2026-12-13": 1,
   "2026-12-14": 1,
   "2026-12-15": 2,
-  "2026-12-16": 1
+  "2026-12-16": 2
  },
  "fail_days": [],
  "feed_seen": [
@@ -116,6 +116,7 @@
   "https://www.saintsandscholars.com/yuletide26/day13-2m7ne",
   "https://www.saintsandscholars.com/yuletide26/day14-8n9d6",
   "https://www.saintsandscholars.com/yuletide26/day15-ll7gz",
+  "https://www.saintsandscholars.com/yuletide26/day16-rjmx5",
   "https://www.saintsandscholars.com/yuletide26/day2-ay635",
   "https://www.saintsandscholars.com/yuletide26/day3-fzmwx",
   "https://www.saintsandscholars.com/yuletide26/day4-wajb9",
@@ -126,9 +127,9 @@
   "https://www.saintsandscholars.com/yuletide26/day9-mxmwp",
   "https://www.saintsandscholars.com/yuletide26/day9-pjbet"
  ],
- "heartbeat_date": "2026-12-15",
+ "heartbeat_date": "2026-12-16",
  "last_checked": "2026-12-16",
- "last_ok": "2026-12-16T06:52-08:00",
+ "last_ok": "2026-12-16T14:26-08:00",
  "sent": [
   "yuletide",
   "yuletide_booking"
