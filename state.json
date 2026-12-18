@@ -106,7 +106,7 @@
   "2026-12-15": 2,
   "2026-12-16": 3,
   "2026-12-17": 5,
-  "2026-12-18": 2
+  "2026-12-18": 3
  },
  "fail_days": [],
  "feed_seen": [
@@ -128,9 +128,9 @@
   "https://www.saintsandscholars.com/yuletide26/day9-mxmwp",
   "https://www.saintsandscholars.com/yuletide26/day9-pjbet"
  ],
- "heartbeat_date": "2026-12-17",
+ "heartbeat_date": "2026-12-18",
  "last_checked": "2026-12-18",
- "last_ok": "2026-12-18T07:19-08:00",
+ "last_ok": "2026-12-18T11:54-08:00",
  "sent": [
   "yuletide",
   "yuletide_booking"
