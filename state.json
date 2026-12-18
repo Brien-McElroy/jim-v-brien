@@ -103,10 +103,10 @@
   "taken": "2026-12-04T13:14-08:00"
  },
  "checks_by_day": {
-  "2026-12-14": 1,
   "2026-12-15": 2,
   "2026-12-16": 3,
-  "2026-12-17": 5
+  "2026-12-17": 5,
+  "2026-12-18": 1
  },
  "fail_days": [],
  "feed_seen": [
@@ -129,8 +129,8 @@
   "https://www.saintsandscholars.com/yuletide26/day9-pjbet"
  ],
  "heartbeat_date": "2026-12-17",
- "last_checked": "2026-12-17",
- "last_ok": "2026-12-17T18:20-08:00",
+ "last_checked": "2026-12-18",
+ "last_ok": "2026-12-18T00:33-08:00",
  "sent": [
   "yuletide",
   "yuletide_booking"
